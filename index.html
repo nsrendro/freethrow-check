@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FTチェック">
+<meta name="theme-color" content="#e2582a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<title>フリースロー・フォームチェック</title>
+<meta name="description" content="スマートフォンで撮ったバスケットボールのフリースロー動画を読み込むと、シュートを自動で見つけて骨格を重ね、膝の沈み込みやリリースの高さ、肘の開きなどを数値にするWebアプリ。入ったシュートの平均と比べて、いつもと違うところを知らせる。動画は端末の中だけで処理する。フォーム分析、シュート解析、姿勢推定ツール。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6efe6,#14110e);--panel:light-dark(#fffaf3,#1f1a15);--ink:light-dark(#1c1611,#f3ebe1);--mute:light-dark(#6d6157,#b5a796);--line:light-dark(#e3d6c6,#3a3028);--ora:#e2582a;--ora2:light-dark(#fbe1d5,#4a2516);--blue:light-dark(#1e3a5f,#8fb4e3);--ok:light-dark(#1f7a4a,#5fcf95);--ng:light-dark(#c2382f,#ff8278)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:900;line-height:1.15;margin:0}
+.num{font-family:"Barlow Condensed","Zen Kaku Gothic New",sans-serif;font-weight:700;letter-spacing:.01em}
+button,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);padding:0 16px;cursor:pointer}
+button:focus-visible,select:focus-visible,label:focus-within{outline:3px solid var(--ora);outline-offset:2px}
+button.pri{background:var(--ora);border-color:var(--ora);color:#fff;font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--ora);color:#fff}
+header .wrap{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;padding-top:18px;padding-bottom:18px}
+header h1{font-size:clamp(26px,4.4vw,40px)}
+header p{margin:0;opacity:.92;font-size:15px}
+</style>
+<header><div class="wrap"><h1>フリースロー・フォームチェック</h1><p>動画からシュートを見つけ、いつものフォームとの違いを数字で返します</p></div></header>
+
+<style>
+#stage{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;padding-top:20px;padding-bottom:20px}
+@media(max-width:860px){#stage{grid-template-columns:minmax(0,1fr)}}
+#view{position:relative;background:#0f0c0a;border-radius:16px;overflow:hidden;aspect-ratio:16/10;display:grid;place-items:center}
+#view canvas{max-width:100%;max-height:100%;display:block}
+[hidden]{display:none!important}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#drop{position:absolute;inset:0;display:grid;place-content:center;gap:14px;text-align:center;color:#f3ebe1;padding:24px;border:2px dashed #6a5a4a;border-radius:16px;margin:10px}
+#drop.over{border-color:var(--ora);background:#2a1a12}
+#drop svg{margin:0 auto}
+#drop label{display:inline-grid;place-items:center;min-height:48px;padding:0 22px;background:var(--ora);color:#fff;border-radius:12px;font-weight:700;cursor:pointer}
+#drop input{position:absolute;width:1px;height:1px;opacity:0}
+#drop small{color:#cbbba8;font-size:13px}
+#side{display:grid;gap:14px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{font-size:18px;margin-bottom:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.field{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+#status{font-size:15px}
+#bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
+#bar i{display:block;height:100%;width:0;background:var(--ora);transition:width .2s}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kpi{border-radius:10px;background:var(--ora2);padding:10px 12px}
+.kpi b{display:block;font-size:34px;line-height:1}
+.kpi span{font-size:13px;color:var(--mute)}
+#note{font-size:13px;color:var(--mute);margin:0}
+/* スマホ（幅 600px 以下）向け */
+@media(max-width:600px){
+  header .wrap{padding-top:14px;padding-bottom:12px;gap:4px}
+  header h1{font-size:22px;white-space:nowrap}
+  header p{font-size:13px}
+  #view{aspect-ratio:auto;min-height:300px}
+  #drop{padding:16px;gap:10px}
+  #drop svg{width:56px;height:56px}
+  #drop strong{font-size:17px!important}
+  #shots #list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+}
+/* タッチ操作の端末ではドラッグの案内を出さない */
+@media(hover:none) and (pointer:coarse){ .dragonly{display:none} }
+
+</style>
+<section id="stage" class="wrap">
+  <div id="view">
+    <canvas id="cv" width="960" height="600" aria-label="選んだシュートの骨格表示"></canvas>
+    <div id="drop">
+      <svg width="88" height="88" viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="40" fill="#e2582a"/><path d="M4 44h80M44 4v80M16 14c14 14 14 46 0 60M72 14c-14 14-14 46 0 60" stroke="#1c1611" stroke-width="3" fill="none"/></svg>
+      <strong style="font-size:20px">フリースローの動画を<span class="dragonly">ここに置くか</span>選んでください</strong>
+      <div><label>動画を選ぶ<input id="file" type="file" accept="video/*"></label></div>
+      <small>練習を通しで撮った長い動画でも、1 本だけの短い動画でも使えます。<br>動画はこの端末の中だけで処理され、どこにも送信されません。</small>
+    </div>
+  </div>
+  <div id="side">
+    <div class="card">
+      <h2>撮影の向き</h2>
+      <div class="row">
+        <label class="field">カメラの位置<select id="viewsel"><option value="front">正面（リング側）または後ろ</option><option value="side">真横（投げ手の側）</option></select></label>
+        <button id="run" class="pri" disabled>解析を始める</button>
+      </div>
+      <p id="note">正面からは左右のずれ（肘の開き・体の傾き）、真横からは肘と膝の曲がりを正確に測れます。</p>
+    </div>
+    <div class="card" aria-live="polite">
+      <h2>進み具合</h2>
+      <div id="status">動画を選んでください。</div>
+      <div id="bar"><i></i></div>
+    </div>
+    <div class="card">
+      <h2>まとめ</h2>
+      <div class="kpis">
+        <div class="kpi"><b id="kShots" class="num">0</b><span>見つけたシュート</span></div>
+        <div class="kpi"><b id="kRate" class="num">–</b><span>成功率（記録分）</span></div>
+        <div class="kpi"><b id="kTime" class="num">–</b><span>1 本あたりの処理秒数</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+#detail{padding-bottom:8px}
+#detail .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:860px){#detail .grid{grid-template-columns:minmax(0,1fr)}}
+#detail h2{font-size:24px;margin:8px 0 12px}
+.msg{margin:0 0 8px;padding:10px 12px;border-left:5px solid var(--ora);background:var(--ora2);border-radius:0 10px 10px 0}
+.msg.calm{border-color:var(--ok);background:transparent}
+.zrow{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5.2em;gap:10px;align-items:center;font-size:14px;padding:5px 0;border-bottom:1px solid var(--line)}
+.zbar{position:relative;height:14px;background:linear-gradient(90deg,transparent calc(50% - 1px),var(--line) calc(50% - 1px),var(--line) calc(50% + 1px),transparent calc(50% + 1px))}
+.zbar i{position:absolute;top:1px;height:12px;border-radius:3px;background:var(--blue)}
+.zbar i.far{background:var(--ora)}
+.zrow .num{text-align:end;font-size:16px}
+#hint{font-size:13px;color:var(--mute)}
+</style>
+<section id="detail" class="wrap" hidden>
+  <div class="grid">
+    <div>
+      <h2 id="dTitle">シュート</h2>
+      <div class="row" style="margin-bottom:12px">
+        <button id="bOk">入った</button><button id="bNg">外れた</button>
+        <button id="bPrev" aria-label="前のシュート">◀ 前</button><button id="bNext" aria-label="次のシュート">次 ▶</button>
+      </div>
+      <div id="msgs"></div>
+    </div>
+    <div>
+      <h3 style="font-size:16px;margin:8px 0 6px">入ったシュートの平均との違い</h3>
+      <div id="zs"></div>
+      <p id="hint">棒は「入ったシュートのばらつき（SD）」何個分ずれているか。±1.5 SD を超えるとオレンジ。入ったシュートを 3 本以上記録すると比べられます。</p>
+    </div>
+  </div>
+</section>
+
+<style>
+#shots{padding-top:8px;padding-bottom:28px}
+#shots h2{font-size:24px;margin-bottom:12px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.shot{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:0;text-align:start;overflow:hidden;min-height:0}
+.shot[aria-current=true]{border-color:var(--ora)}
+.shot img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#0f0c0a}
+.shot div{padding:8px 10px;font-size:14px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.tag{font-size:12px;padding:2px 8px;border-radius:20px;border:1px solid var(--line);white-space:nowrap}
+.tag.ok{color:var(--ok);border-color:currentColor}.tag.ng{color:var(--ng);border-color:currentColor}.tag.warn{background:var(--ora);color:#fff;border-color:var(--ora)}
+#tools{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+#csv{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px}
+</style>
+<section id="shots" class="wrap" hidden>
+  <h2>見つけたシュート</h2>
+  <div id="list"></div>
+  <div id="tools"><button id="bCopy">結果を CSV でコピー</button></div>
+  <textarea id="csv" readonly hidden aria-label="CSV"></textarea>
+</section>
+
+<style>
+footer{border-top:1px solid var(--line);padding:18px 0 28px;font-size:13px;color:var(--mute)}
+footer p{margin:4px 0}
+</style>
+<footer><div class="wrap">
+  <p>骨格推定：MediaPipe Pose（Apache License 2.0）。ボールはオレンジ色で検出します。</p>
+  <p>数値は 2D の映像から推定した目安です。カメラの向きによって測れるものが違います。</p>
+</div></footer>
+
+<script src="mp/pose.js"></script>
+<script src="app.js"></script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+</body>
+</html>
