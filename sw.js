@@ -1,6 +1,6 @@
 // オフラインで使えるよう、アプリとモデルのファイルを端末に保存する。
 // ファイルを更新したら VERSION を上げる（古い保存分は自動で消える）。
-const VERSION = 'ftc-v2';
+const VERSION = 'ftc-v4';
 const FILES = [
   './', './index.html', './app.js', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png',

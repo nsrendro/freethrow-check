@@ -180,29 +180,28 @@
   }
   function candidates(samples) {
     // 候補は「詳しく調べる場所」の一覧。シュートでないものは後の段階（手首が頭より上・ボールが上がり続ける）で除く。
-    // 端末の速さで見られる間隔が変わっても見落とさないよう、2 つの規則のどちらかに当てはまる時刻を集める。
-    const raw = [];
+    // 規則 1（基本）：画面の上 45% で、次に見た時までに毎秒 0.4 画面高さ以上で上がった、または上がる途中で見失った。2 秒以内の重なりは 1 つにまとめる。
+    const dedupe = ts => { const out = []; ts.sort((x, y) => x - y).forEach(t => { if (!out.length || t - out[out.length - 1] > GAP_S) out.push(t); }); return out; };
+    const r1 = [], r2 = [];
+    for (let i = 0; i + 1 < samples.length; i++) {
+      const a = samples[i], n = samples[i + 1];
+      if (a.b && n.b && a.b.y < 0.45 && (n.b.y - a.b.y) / (n.t - a.t) < -0.4) r1.push(a.t);
+      // 上 45% で上がっている途中に、次に見た時にはボールを見失った（リリース直後は速くてぶれ、検出できないことが多い）
+      const p = samples[i - 1];
+      if (p && p.b && a.b && !n.b && a.b.y < 0.45 && a.b.y < p.b.y) r1.push(a.t);
+    }
+    // 規則 2（補い）：見る間隔が端末の速さで変わっても拾えるよう、画面の上 55% から 0.4 秒の間に
+    // 毎秒 0.15 画面高さ以上の割合で上がった所。時刻は規則 1 にそろえるため、いちばん高い所の 0.4 秒前とする。
     for (let i = 0; i < samples.length; i++) {
       const a = samples[i];
-      if (!a.b) continue;
-      // 規則 1：画面の上 45% で、次に見た時までに毎秒 0.4 画面高さ以上で上がった
-      const n = samples[i + 1];
-      if (n && n.b && a.b.y < 0.45 && (n.b.y - a.b.y) / (n.t - a.t) < -0.4) raw.push(a.t);
-      // 規則 2：画面の上 55% から、0.4 秒の間に毎秒 0.15 画面高さ以上の割合で上がった（いちばん高い所の時刻）
-      if (a.b.y < 0.55) {
-        let best = null;
-        for (let j = i + 1; j < samples.length && samples[j].t - a.t <= 0.4; j++) if (samples[j].b && (!best || samples[j].b.y < best.b.y)) best = samples[j];
-        if (best && (a.b.y - best.b.y) / 0.4 >= 0.15) raw.push(best.t);
-      }
+      if (!a.b || a.b.y >= 0.55) continue;
+      let best = null;
+      for (let j = i + 1; j < samples.length && samples[j].t - a.t <= 0.4; j++) if (samples[j].b && (!best || samples[j].b.y < best.b.y)) best = samples[j];
+      if (best && (a.b.y - best.b.y) / 0.4 >= 0.15) r2.push(best.t - 0.4);
     }
-    // 集めた時刻を、解析の窓（前後 1.5 秒）で漏れなく覆うように並べる
-    raw.sort((x, y) => x - y);
-    const out = [];
-    for (let k = 0; k < raw.length;) {
-      const c = raw[k] + 0.9; out.push(c);
-      while (k < raw.length && raw[k] <= c + 0.9) k++;
-    }
-    return out;
+    const A = dedupe(r1);
+    const B = dedupe(r2).filter(t => A.every(a => Math.abs(t - a) > 1.0));   // 規則 1 で見つかっていない所だけ足す
+    return A.concat(B).sort((x, y) => x - y);
   }
 
   // ---------------------------------------------------------------- ② 候補の前後を 1 フレームずつ解析
